@@ -3,6 +3,7 @@ import torch.optim as optim
 from torch.optim.lr_scheduler import MultiStepLR, CosineAnnealingWarmRestarts
 import torch.backends.cudnn as cudnn
 from methods.utils import gen_centers
+from methods.batch_regression import gen_etf_centers
 from model import Critic
 from numpy import mean
 from cfg import get_cfg
@@ -15,22 +16,48 @@ def set_critic_requires_grad(critic, requires_grad):
     for parameter in critic.parameters():
         parameter.requires_grad_(requires_grad)
 
+
+def make_batch_regression_scheduler(optimizer, cfg):
+    """Historical no-v cosine schedule; not used by the DM training path."""
+    return CosineAnnealingWarmRestarts(
+        optimizer, T_0=cfg.epoch, T_mult=cfg.Tmult, eta_min=cfg.eta_min
+    )
+
+
+def apply_batch_regression_late_drop(scheduler, epoch, cfg):
+    """Persist a historical late drop by scaling the scheduler base learning rates."""
+    if epoch in {cfg.epoch - offset for offset in cfg.drop}:
+        scheduler.base_lrs = [lr * cfg.drop_gamma for lr in scheduler.base_lrs]
+        return True
+    return False
+
 if __name__ == "__main__":
     cfg = get_cfg()
 
     ds = get_ds(cfg.dataset)(cfg.bs, cfg, cfg.num_workers)
 
-    centers = gen_centers(cfg.Kprime, cfg.emb)
+    centers = (
+        gen_etf_centers(cfg.Kprime, cfg.emb)
+        if cfg.method == "batch_regression"
+        else gen_centers(cfg.Kprime, cfg.emb)
+    )
     model = get_method(cfg.method)(cfg, centers)
 
-    critic = Critic(cfg.emb)
     model.cuda().train()
-    critic.cuda().train()
     if cfg.fname is not None:
         model.load_state_dict(load(cfg.fname))
 
     optimizer = optim.Adam(model.parameters(), lr=cfg.lr, betas=(0.9, 0.99), weight_decay=cfg.adam_l2)
-    critic_optimizer = optim.Adam(critic.parameters(), lr=1e-3, betas=(0.9, 0.99), weight_decay=1e-4)
+    critic = None
+    critic_optimizer = None
+    if cfg.method == "dm":
+        critic = Critic(cfg.emb).cuda().train()
+        critic_optimizer = optim.Adam(critic.parameters(), lr=1e-3, betas=(0.9, 0.99), weight_decay=1e-4)
+    scheduler = (
+        make_batch_regression_scheduler(optimizer, cfg)
+        if cfg.method == "batch_regression"
+        else None
+    )
 
     eval_every = cfg.eval_every
     lr_warmup = 0 if cfg.lr_warmup else 500
@@ -39,6 +66,8 @@ if __name__ == "__main__":
     eps = cfg.eps
 
     for ep in range(cfg.epoch):
+        if scheduler is not None:
+            apply_batch_regression_late_drop(scheduler, ep, cfg)
         loss_ep = []
         critic_loss_ep = []
         iters = len(ds.train)
@@ -48,8 +77,15 @@ if __name__ == "__main__":
                 for pg in optimizer.param_groups:
                     pg["lr"] = cfg.lr * lr_scale
                 lr_warmup += 1
+            elif scheduler is not None:
+                scheduler.step(ep + n_iter / iters)
 
-            if cfg.train_loop == "legacy":
+            if cfg.method == "batch_regression":
+                optimizer.zero_grad()
+                loss = model(samples, eps)
+                loss.backward()
+                optimizer.step()
+            elif cfg.train_loop == "legacy":
                 for i in range(cfg.critic_steps):
                     critic_optimizer.zero_grad()
                     _, critic_loss = model(samples, critic, eps)
@@ -91,5 +127,8 @@ if __name__ == "__main__":
             fname = f"models/{cfg.method}_{cfg.dataset}_{ep}_{acc[1]}_{acc_knn}.pt"
             save(model.state_dict(), fname)
 
-        print({"loss": mean(loss_ep), "critic_loss": mean(critic_loss_ep), "ep": ep})
+        metrics = {"loss": mean(loss_ep), "ep": ep}
+        if cfg.method == "dm":
+            metrics["critic_loss"] = mean(critic_loss_ep)
+        print(metrics)
 
