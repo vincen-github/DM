@@ -3,7 +3,7 @@ import torch.optim as optim
 from torch.optim.lr_scheduler import MultiStepLR, CosineAnnealingWarmRestarts
 import torch.backends.cudnn as cudnn
 from methods.utils import gen_centers
-from methods.batch_regression import gen_etf_centers
+from methods.batchwise_ot import gen_etf_centers
 from model import Critic
 from numpy import mean
 from cfg import get_cfg
@@ -12,19 +12,27 @@ from methods import get_method
 from torch import save, load
 
 
+BATCHWISE_OT_METHOD_NAMES = frozenset({"batchwise_ot", "batch_regression"})
+
+
+def is_batchwise_ot_method(method_name):
+    """Return whether a CLI method name selects the Batch-wise OT implementation."""
+    return method_name in BATCHWISE_OT_METHOD_NAMES
+
+
 def set_critic_requires_grad(critic, requires_grad):
     for parameter in critic.parameters():
         parameter.requires_grad_(requires_grad)
 
 
-def make_batch_regression_scheduler(optimizer, cfg):
+def make_batchwise_ot_scheduler(optimizer, cfg):
     """Historical no-v cosine schedule; not used by the DM training path."""
     return CosineAnnealingWarmRestarts(
         optimizer, T_0=cfg.epoch, T_mult=cfg.Tmult, eta_min=cfg.eta_min
     )
 
 
-def apply_batch_regression_late_drop(scheduler, epoch, cfg):
+def apply_batchwise_ot_late_drop(scheduler, epoch, cfg):
     """Persist a historical late drop by scaling the scheduler base learning rates."""
     if epoch in {cfg.epoch - offset for offset in cfg.drop}:
         scheduler.base_lrs = [lr * cfg.drop_gamma for lr in scheduler.base_lrs]
@@ -38,7 +46,7 @@ if __name__ == "__main__":
 
     centers = (
         gen_etf_centers(cfg.Kprime, cfg.emb)
-        if cfg.method == "batch_regression"
+        if is_batchwise_ot_method(cfg.method)
         else gen_centers(cfg.Kprime, cfg.emb)
     )
     model = get_method(cfg.method)(cfg, centers)
@@ -54,8 +62,8 @@ if __name__ == "__main__":
         critic = Critic(cfg.emb).cuda().train()
         critic_optimizer = optim.Adam(critic.parameters(), lr=1e-3, betas=(0.9, 0.99), weight_decay=1e-4)
     scheduler = (
-        make_batch_regression_scheduler(optimizer, cfg)
-        if cfg.method == "batch_regression"
+        make_batchwise_ot_scheduler(optimizer, cfg)
+        if is_batchwise_ot_method(cfg.method)
         else None
     )
 
@@ -67,7 +75,7 @@ if __name__ == "__main__":
 
     for ep in range(cfg.epoch):
         if scheduler is not None:
-            apply_batch_regression_late_drop(scheduler, ep, cfg)
+            apply_batchwise_ot_late_drop(scheduler, ep, cfg)
         loss_ep = []
         critic_loss_ep = []
         iters = len(ds.train)
@@ -80,7 +88,7 @@ if __name__ == "__main__":
             elif scheduler is not None:
                 scheduler.step(ep + n_iter / iters)
 
-            if cfg.method == "batch_regression":
+            if is_batchwise_ot_method(cfg.method):
                 optimizer.zero_grad()
                 loss = model(samples, eps)
                 loss.backward()

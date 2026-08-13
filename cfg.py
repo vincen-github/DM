@@ -41,32 +41,32 @@ def get_cfg():
         "--lambda_param",
         type=float,
         default=10,
-        help="batch_regression alignment weight; ignored by DM, which keeps its historical internal weight",
+        help="Batch-wise OT alignment weight; ignored by DM, which keeps its historical internal weight",
     )
     parser.add_argument(
         "--eta_min",
         type=float,
         default=0,
-        help="batch_regression cosine schedule minimum learning rate",
+        help="Batch-wise OT cosine schedule minimum learning rate",
     )
     parser.add_argument(
         "--Tmult",
         type=positive_int,
         default=1,
-        help="batch_regression cosine restart period multiplier",
+        help="Batch-wise OT cosine restart period multiplier",
     )
     parser.add_argument(
         "--drop",
         type=int,
         nargs="+",
         default=[50, 25],
-        help="batch_regression epoch offsets before the end for learning-rate drops",
+        help="Batch-wise OT epoch offsets before the end for learning-rate drops",
     )
     parser.add_argument(
         "--drop_gamma",
         type=float,
         default=0.2,
-        help="batch_regression multiplier applied at each late learning-rate drop",
+        help="Batch-wise OT multiplier applied at each late learning-rate drop",
     )
 
     addf = partial(parser.add_argument, type=float)

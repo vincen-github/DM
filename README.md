@@ -21,14 +21,14 @@ The checkpoints are saved in the `models` directory every 100 epochs during trai
 
 ## Environment
 All experiments were conducted using a single Tesla V100 GPU unit. The torch version is 2.2.1+cu118 and the CUDA version is 11.8.
-DM-Batch (Fast) additionally requires SciPy (`pip install scipy`).
+Batch-wise OT additionally requires SciPy (`pip install scipy`).
 
 ## Usage
 ```
 python -u -m train --dataset cifar10
 python -u -m train --dataset cifar100
 python -u -m train --dataset stl10
-python -u -m train --method batch_regression --dataset cifar10 --Kprime 64 --emb 64 --eps .1 --lambda_param 10 --head_size 4096 --epoch 700
+python -u -m train --method batchwise_ot --dataset cifar10 --Kprime 64 --emb 64 --eps .1 --lambda_param 10 --head_size 4096 --epoch 700
 ```
 
 Training uses the optimized DM loop by default. It extracts encoder and head
@@ -54,18 +54,15 @@ Latest results (linear / 5-NN):
 | VICReg | 90.16 / 86.10 | 61.63 / 52.59 | 88.63 / 83.13 |
 | DM | 92.11 / 89.17 | 67.71 / 56.18 | 90.22 / 85.51 |
 
-## Optional DM-Batch (Fast)
+## Optional Batch-wise OT
 
-DM-Batch (Fast) is an optional accelerated variant invoked as
-`--method batch_regression`. It replaces the expensive global
-distribution-matching procedure with batch-level regression, substantially
-shortening training while trading some downstream accuracy for speed.
+Batch-wise OT is an optional accelerated variant invoked as `--method batchwise_ot`. It replaces the expensive global distribution-matching problem with a balanced optimal-transport assignment solved independently within each minibatch, substantially shortening training while trading some downstream accuracy for speed.
 
 | Method | CIFAR-10 linear / 5-NN | Approximate seconds / epoch | Notes |
 | --- | --- | ---: | --- |
 | DM | 92.11 / 89.17 | 180.34 | Public DM loop; V100 timing. |
 | Optimized DM | -- | 72.28 | Optimized faithful loop; V100 timing. |
-| DM-Batch (Fast) | 90.22 / 87.16 | approximately 31 | Faster batch-level variant with lower downstream accuracy. |
+| Batch-wise OT | 90.22 / 87.16 | approximately 31 | Faster minibatch OT variant with lower downstream accuracy. |
 
 Timing stacks and configurations differ, so the table is directional rather
 than a controlled cross-method speed/accuracy comparison.
@@ -90,7 +87,7 @@ time, 48.7% lower allocated memory, and 46.8% lower reserved memory.
 ## Contributors
 
 With author Wensen Ma's approval, CodeX implemented and helped complete the
-training-loop optimization and the optional DM-Batch (Fast) path.
+training-loop optimization and the optional Batch-wise OT path.
 
 ## Citation
 ```
