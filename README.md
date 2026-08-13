@@ -6,10 +6,10 @@ Official implementation of Distribution Matching (DM) for Self-Supervised Transf
 
 ## Distribution matching in brief
 
-DM prevents representation collapse by explicitly matching learned
-representations to a predefined reference distribution while preserving
-agreement between augmented views of the same sample. The public training loop
-uses a learned critic for this distribution-matching objective.
+DM is a principled self-supervised framework that reformulates representation
+learning as a measure-alignment problem via the Mallows distance. In contrast
+to existing heuristic regularizers that act as defensive measures against
+representation collapse, DM provides an explicit geometric blueprint.
 
 ## Organization
 The checkpoints are saved in the `models` directory every 100 epochs during training and are used to reproduce the reported results. The `dataset` directory contains code for loading datasets, the `eval` directory handles evaluation, and the `method` directory involves the implementation of DM. The `model.py` file defines the encoder structure. Creating a folder named `data` and decompressing the dataset there in advance is required.
