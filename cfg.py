@@ -5,6 +5,13 @@ from datasets import DS_LIST
 from methods import METHOD_LIST
 
 
+def positive_int(value):
+    value = int(value)
+    if value <= 0:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return value
+
+
 def get_cfg():
     """ generates configuration from user input in console """
     parser = argparse.ArgumentParser(description="")
@@ -16,6 +23,19 @@ def get_cfg():
         type=int,
         default=2,
         help="number of samples (d) generated from each image",
+    )
+    parser.add_argument(
+        "--train_loop",
+        type=str,
+        choices=["optimized", "legacy"],
+        default="optimized",
+        help="DM training loop (optimized is the default; legacy is for reproducibility)",
+    )
+    parser.add_argument(
+        "--critic_steps",
+        type=positive_int,
+        default=5,
+        help="number of critic updates per model update",
     )
 
     addf = partial(parser.add_argument, type=float)

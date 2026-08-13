@@ -19,6 +19,39 @@ python -u -m train --dataset cifar100
 python -u -m train --dataset stl10
 ```
 
+Training uses the optimized DM loop by default. It extracts encoder and head
+features once for the five critic updates, then runs one fresh differentiable
+encoder/head pass for the model update. Use `--train_loop legacy` to retain the
+historical repeated full-forward/backward loop for reproducibility, and
+`--critic_steps N` to change the number of critic updates (default: 5).
+
+The objective definitions and optimizer-step counts are preserved. Training
+trajectories are not promised to be bitwise identical: the legacy loop's
+redundant train-mode forwards also updated batch-normalization statistics and
+consumed random-number-generator state.
+
+## Training-stack benchmark
+
+This is a training-stack benchmark, not an accuracy comparison. On trusted
+commit `a7ba774a0c65f0d367b884bb27bd30d9fe13327b`, measured on a Tesla
+V100-SXM2 with PyTorch 2.2.1+cu118, CIFAR-10, ResNet-18, batch size 512, two
+views, embedding/center dimensions 384/384, and five critic steps, with no
+evaluation or checkpoint I/O in the timed region: 10 epochs were measured and
+epoch 0 was excluded from the steady summary.
+
+| Loop | Peak allocated / reserved | Seconds / epoch | Projected GPU-hours / 1000 epochs |
+| --- | --- | ---: | ---: |
+| Published | 9.31 / 9.66 GiB | 180.34 | 50.09 |
+| Optimized | 4.78 / 5.14 GiB | 72.28 | 20.08 |
+
+The optimized loop delivers 2.50x epoch throughput: about 59.9% lower epoch
+time, 48.7% lower allocated memory, and 46.8% lower reserved memory.
+
+## Contributors
+
+With author Wensen Ma's approval, CodeX implemented and helped complete this
+training-loop optimization.
+
 ## Citation
 ```
 @misc{jiao2025distributionmatchingselfsupervisedtransfer,
